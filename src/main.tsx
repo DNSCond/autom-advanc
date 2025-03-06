@@ -10,8 +10,7 @@ function indent_codeblock(string: string) { return '    ' + normalize_newlines(s
 
 async function handlePostEvent(eventType: "on-subkit" | "on-edit", event: any, context: any) {
   const subreddit = await context.reddit.getCurrentSubreddit(), appUser = await context.reddit.getAppUser(), postId = event.post.id;
-  let author;
-  const authorId = event.author.id;
+  let author; const authorId = event.author.id;
   if (authorId) {
     author = await context.reddit.getUserById(authorId);
   } else {
@@ -24,24 +23,36 @@ async function handlePostEvent(eventType: "on-subkit" | "on-edit", event: any, c
   }
 
   const subtredditSettings = await context.settings.get('subtredditSettings');
-  if (subtredditSettings === undefined) {
-    return;
-  }
-  const rules = sortYaml(parseYAML(subtredditSettings));
-  /*await context.reddit.submitComment({id: postId,text: `${indent_codeblock(JSON.stringify(, null, 2))}\n\nSucess?`});*/
+  if (subtredditSettings === undefined) { return; }
+  const automod = parseYAML(subtredditSettings);
+  if (automod.status !== 200) return;
+  const rules = sortYaml(automod.array);
+  //await context.reddit.submitComment({id: postId,text: `${indent_codeblock(JSON.stringify(, null, 2))}\n\nSucess?`});
 
   // Check if the user is a moderator
   const modPermissions = await author.getModPermissionsForSubreddit(subreddit.name);
 
-  const isModerator = modPermissions.length > 0;
+  const title = event.post.title, id = event.post.id, body = event.post.body;
+  const isModerator = modPermissions.length > 0, now = new Date;
+  function runner(rule: any, is_removal: boolean) {
+    if (!['submission', 'any'].includes(rule.type ?? 'any')) { return; }
+    const exemptionGranted = rule.moderators_exempt !== false && is_removal && isModerator;
+    if (exemptionGranted) { return; }
+    for (const [checknameFull, check_value] of Object.entries(rule)) {
+      const check = checknameFull.match(/([a-z\-]+)\s*\(([a-z\-,]+)\)/);
+      if (!check) continue;
+      const checkname = check[1];
+      switch (checkname) {
+        case 'title':
 
-  for (const rule of rules) {
-    if (!['submission', 'any'].includes(rule.type ?? 'any')) {
-      continue;
+      }
     }
-    if (!isModerator || rule.moderators_exempt === false) {
-
-    }
+  }
+  for (const rule of rules.removalRules) {
+    runner(rule, true);
+  }
+  for (const rule of rules.otherRules) {
+    runner(rule, false);
   }
 }
 function parseYAML(yamlString: string | undefined): any {
@@ -55,17 +66,18 @@ function parseYAML(yamlString: string | undefined): any {
 function sortYaml(yamlObject: any): any {
   let index = 0; const removalRules = [], otherRules = [];
   for (const element of yamlObject) {
-    if ('remove, spam, report'.split(/, /g).includes(String(yamlObject.action)) && rule.moderators_exempt) {
-      removalRules.push({ index: Number(element['priority'] ?? ++index), yamlObject, });
+    const indexed = ++index;
+    if ('remove, spam, filter'.split(/, /g).includes(String(yamlObject.action))) {
+      removalRules.push({ index: Number(element['priority'] ?? indexed), yamlObject, });
     } else {
-      otherRules.push({ index: Number(element['priority'] ?? ++index), yamlObject, });
+      otherRules.push({ index: Number(element['priority'] ?? indexed), yamlObject, });
     }
   }
   return {
-    removalRules: removalRules.sort(function (a: any, b: any): any {
+    removalRules: removalRules.sort(function (a: { index: number }, b: { index: number }): any {
       return a['index'] - b['index'];
     }).map(o => o.yamlObject),
-    otherRules: otherRules.sort(function (a: any, b: any): any {
+    otherRules: otherRules.sort(function (a: { index: number }, b: { index: number }): any {
       return a['index'] - b['index'];
     }).map(o => o.yamlObject),
   };
