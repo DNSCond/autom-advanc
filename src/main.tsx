@@ -2,6 +2,7 @@
 import { Devvit } from '@devvit/public-api';
 import { parseAllDocuments } from 'yaml';
 import { YAML_NO_QUOTE, YAML_QUOTE_SINGLE, YamlEditor, YAML_BLOCK_LITERAL } from './yamldoc.js';
+import { indent_codeblock } from 'anthelpers';
 
 Devvit.configure({ redditAPI: true, });
 
@@ -18,7 +19,7 @@ Devvit.addMenuItem({
       parseAllDocuments(content);
     } catch (error) {
       context.ui.showToast(`something went wrong. perhaps try creating the automoderator page? if you have nothing to add then just add ---`);
-      return;//throw error;
+      return;
     }
     //createAutonmodRule
     context.ui.showForm(createAutonmodPostRule);
@@ -37,20 +38,20 @@ const createAutonmodPostRule = Devvit.createForm(
       {
         type: 'string',
         name: 'title',
-        label: 'title (regex)',
-        helpText: 'corrosponds to `title (regex)` in automoderator code',
+        label: 'title (regex):',
+        helpText: 'corrosponds to `title (regex):` in automoderator code',
       },
       {
         type: 'string',
         name: 'body',
-        label: 'body (regex)',
-        helpText: 'corrosponds to `body (regex)` in automoderator code',
+        label: 'body (regex):',
+        helpText: 'corrosponds to `body (regex):` in automoderator code',
       },
       {
         type: 'paragraph',
         name: 'comment',
         label: 'comment: |',
-        helpText: 'corrosponds to the `comment` block in automoderator code',
+        helpText: 'corrosponds to the `comment:` block in automoderator code',
       },
       {
         type: 'select',
@@ -69,14 +70,14 @@ const createAutonmodPostRule = Devvit.createForm(
       {
         type: 'string',
         name: 'action_reason',
-        label: 'action_reason',
-        helpText: 'corrosponds to `action_reason` in automoderator code'
+        label: 'action_reason:',
+        helpText: 'corrosponds to `action_reason:` in automoderator code',
       },
       {
         type: 'boolean',
         name: 'moderators_exempt',
         label: 'moderators_exempt: false?',
-        helpText: 'corrosponds to `moderators_exempt` in automoderator code. if checked will add `moderators_exempt: false` to the rule'
+        helpText: 'corrosponds to `moderators_exempt:` in automoderator code. if checked will add `moderators_exempt: false` to the rule',
       },
     ], title: 'Automoderator Rule Settings',
     description: 'Your\'e about add a `type: submission` rule',
@@ -132,6 +133,13 @@ const createAutonmodPostRule = Devvit.createForm(
       reason: `action_reason: u/${currentUser} added the rule "${ruleTitleOnly}"`,
     });
     context.ui.showToast(`Done!`);
+
+    const subredditId = (await context.reddit.getCurrentSubreddit()).id,
+      subject = `u/${currentUser} added "${ruleTitleOnly}" in the automod config`,
+      bodyMarkdown = subject + ' by u/auto-advancement\n\n' + indent_codeblock(content);
+    await context.reddit.modMail.createModNotification({
+      subject, bodyMarkdown, subredditId,
+    });
   }
 );
 
@@ -169,20 +177,20 @@ const createAutonmodCommentRule = Devvit.createForm(
       {
         type: 'string',
         name: 'title',
-        label: 'title (regex)',
-        helpText: 'corrosponds to `title (regex)` in automoderator code',
+        label: 'title (regex):',
+        helpText: 'corrosponds to `title (regex):` in automoderator code',
       },
       {
         type: 'string',
         name: 'body',
-        label: 'body (regex)',
-        helpText: 'corrosponds to `body (regex)` in automoderator code',
+        label: 'body (regex):',
+        helpText: 'corrosponds to `body (regex):` in automoderator code',
       },
       {
         type: 'paragraph',
         name: 'comment',
         label: 'comment: |',
-        helpText: 'corrosponds to the `comment` block in automoderator code',
+        helpText: 'corrosponds to the `comment:` block in automoderator code',
       },
       {
         type: 'select',
@@ -190,10 +198,9 @@ const createAutonmodCommentRule = Devvit.createForm(
         label: 'action:',
         helpText: 'corrosponds to the `action:` block in automoderator code',
         options: [
-          { label: 'remove Post', value: 'remove' },
+          { label: 'remove Comment', value: 'remove' },
           { label: 'mark as spam (`action: spam`)', value: 'spam' },
-          { label: 'filter Post', value: 'filter' },
-          { label: 'report Post', value: 'report' },
+          { label: 'report Comment', value: 'report' },
         ],
         defaultValue: [],
         multiSelect: false,
@@ -201,8 +208,8 @@ const createAutonmodCommentRule = Devvit.createForm(
       {
         type: 'select',
         name: 'is_top_level',
-        label: 'is_top_level',
-        helpText: 'corrosponds to the `is_top_level` block in automoderator code',
+        label: 'is_top_level:',
+        helpText: 'corrosponds to the `is_top_level:` block in automoderator code',
         options: [
           { label: 'match both top level and non top level', value: 'both' },
           { label: 'match top level comments only', value: 'true' },
@@ -215,14 +222,14 @@ const createAutonmodCommentRule = Devvit.createForm(
       {
         type: 'string',
         name: 'action_reason',
-        label: 'action_reason',
-        helpText: 'corrosponds to `action_reason` and `report_reason` if report is chosen as action in automoderator code'
+        label: 'action_reason:',
+        helpText: 'corrosponds to `action_reason:` in automoderator code',
       },
-      {// 
+      {
         type: 'boolean',
         name: 'moderators_exempt',
         label: 'moderators_exempt: false?',
-        helpText: 'corrosponds to moderators_exempt in automoderator code. if checked will add `moderators_exempt: false` to the rule'
+        helpText: 'corrosponds to `moderators_exempt:` in automoderator code. if checked will add `moderators_exempt: false` to the rule',
       },
     ], title: 'Automoderator Rule Settings',
     description: 'Your\'e about add a `type: comment` rule',
@@ -289,6 +296,13 @@ const createAutonmodCommentRule = Devvit.createForm(
       reason: `action_reason: u/${currentUser} added the rule "${ruleTitleOnly}"`,
     });
     context.ui.showToast(`Done!`);
+
+    const subredditId = (await context.reddit.getCurrentSubreddit()).id,
+      subject = `u/${currentUser} added "${ruleTitleOnly}" in the automod config`,
+      bodyMarkdown = subject + ' by u/auto-advancement\n\n' + indent_codeblock(content);
+    await context.reddit.modMail.createModNotification({
+      subject, bodyMarkdown, subredditId,
+    });
   }
 );
 

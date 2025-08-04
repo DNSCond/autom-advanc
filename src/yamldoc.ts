@@ -130,10 +130,10 @@ export class SingleDocEditor {
       .filter(line => line.length > 0);
 
     // Join the cleaned lines with newlines
-    const cleanedComment = cleanedLines.join('\n');
+    const cleanedComment = ' ' + cleanedLines.join('\n ');
 
     // Set the commentBefore property; use null if no valid lines remain
-    this.doc.commentBefore = cleanedComment || null;
+    this.doc.commentBefore = !/^\s*$/.test(cleanedComment) ? cleanedComment : null;
   }
 
 
