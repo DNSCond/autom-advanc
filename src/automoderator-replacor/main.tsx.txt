@@ -1,0 +1,71 @@
+// Visit developers.reddit.com/docs to learn Devvit!
+
+import { Devvit } from '@devvit/public-api';
+import { interpretYAML } from './parseRules.js';
+
+Devvit.configure({ redditAPI: true, });
+
+async function handlePostEvent(eventType: "on-subkit" | "on-edit", event: any, context: any) {
+  const subreddit = await context.reddit.getCurrentSubreddit(), appUser = await context.reddit.getAppUser();
+  let author; const authorId = event.author.id, postId = event.post.id;
+  if (authorId) {
+    author = await context.reddit.getUserById(authorId);
+  } else {
+    console.log('no media autor');
+    return;
+  }
+  if (author.id === appUser.id) {
+    console.log('i do not reply to myself');
+    return;
+  }
+
+  const subtredditSettings = await context.settings.get('subtredditSettings');
+  if (subtredditSettings === undefined) { return; };
+  const automod = interpretYAML(subtredditSettings, 'submission');
+  //await context.reddit.submitComment({id: postId,text: `${indent_codeblock(JSON.stringify(, null, 2))}\n\nSucess?`});
+
+  // Check if the user is a moderator
+  const modPermissions = await author.getModPermissionsForSubreddit(subreddit.name);
+
+  const title = event.post.title, id = event.post.id, body = event.post.body;
+  const isModerator = modPermissions.length > 0, now = new Date;
+
+}
+
+Devvit.addSettings([
+  {
+    type: "paragraph",
+    name: "subtredditSettings",
+    label: "Enter YAML rules",
+    lineHeight: 10,
+    onValidate: function (event) {
+      const rules = parseYAML(event.value);
+      if (rules.status === 400) {
+        if (rules.error instanceof Error) {
+          return `Error parsing rules: ${rules.error.message}`;
+        } else {
+          return "Error parsing rules";
+        }
+      }
+    },
+  }
+]);
+
+// Trigger for post submission
+Devvit.addTrigger({
+  event: 'PostSubmit',
+  onEvent: async (event, context) => {
+    await handlePostEvent('on-subkit', event, context);
+  },
+});
+
+// Trigger for post editing
+Devvit.addTrigger({
+  event: 'PostUpdate',
+  onEvent: async (event, context) => {
+    await handlePostEvent('on-edit', event, context);
+  },
+});
+
+
+export default Devvit;

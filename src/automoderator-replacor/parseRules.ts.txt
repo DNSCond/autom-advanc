@@ -1,0 +1,74 @@
+// parsing rules
+import { parseAllDocuments } from 'yaml';
+import { normalize_newlines } from 'anthelpers';
+
+type statusYAML = { status: 200, array: any[], } | { status: 400, error: unknown, };
+
+function parseYAML(yamlString: string): statusYAML {
+  try {
+    const documents = parseAllDocuments(
+      normalize_newlines(String(yamlString)),
+      { strict: true });
+    const array = documents.map(d => d.toJS());
+    return { status: 200, array };
+  } catch (error) {
+    return { status: 400, error };
+  }
+}
+
+type sortedRules = { removalRules: unknown[], otherRules: unknown[] };
+
+function sortYaml(yamlObject: any): sortedRules {
+  let index = 0;
+  const removalRules = [], otherRules = [];
+  for (const element of yamlObject) {
+    const indexed = ++index;
+    if ((element as unknown) === null) continue;
+    if ('remove, spam, report'.split(/, ?/g).includes(String(element.action))) {
+      removalRules.push({ index: Number(element['priority'] ?? indexed), element, });
+    } else if (String(element.action) === 'filter') {
+      console.warn(element);
+    } else {
+      otherRules.push({ index: Number(element['priority'] ?? indexed), element, });
+    }
+  }
+  return {
+    removalRules: removalRules.sort(function (a: { index: number }, b: { index: number }): any {
+      return a['index'] - b['index'];
+    }).map(o => o.element),
+    otherRules: otherRules.sort(function (a: { index: number }, b: { index: number }): any {
+      return a['index'] - b['index'];
+    }).map(o => o.element),
+  };
+}
+
+export function interpretYAML(yamlString: string, redditType: 'submission' | 'comment' | 'neither') {
+  const automod = parseYAML(yamlString);
+  if (automod.status !== 200) return automod;
+  const rules = sortYaml(automod.array);
+
+  const convertRule = function (ruleValue: string, modifierName: string, isRegExpRule: boolean): RegExp {
+    const flags = (modifierName.includes('case-sensitive') ? '' : 'i');
+    if (isRegExpRule) {
+      return new RegExp(String(ruleValue), flags);
+    } else {
+      // @ts-expect-error
+      return new RegExp(RegExp.escape(String(ruleValue)), flags);
+    }
+  };
+
+  for (const the_rules of [rules.removalRules, rules.otherRules]) {
+    for (const iteratedRule of the_rules) {
+      const rule = iteratedRule as any;
+      const typeString = String(rule.type ?? 'any').trim().toLowerCase(),
+        type = 'comment, submission, text submission, link submission, crosspost submission, poll submission, gallery submission, any'
+          .split(/, ?/g).includes(typeString), type_any = type ? typeString : 'any';
+      if (redditType === type_any || type_any === 'any') {
+
+      const regexp = String(key).match(/(~?)\s*([a-z\-_+]+)(?:\s*\(([a-z\-, ]*)\))?/);
+      }
+    }
+  }
+}
+
+
