@@ -1,10 +1,19 @@
 // Visit developers.reddit.com/docs to learn Devvit!
 import { Devvit } from '@devvit/public-api';
 import { parseAllDocuments } from 'yaml';
-import { YAML_NO_QUOTE, YAML_QUOTE_SINGLE, YamlEditor, YAML_BLOCK_LITERAL } from './yamldoc.js';
+import { YAML_NO_QUOTE, YAML_QUOTE_SINGLE, YamlEditor, YAML_BLOCK_LITERAL, yamlToJson, SingleDocEditor } from './yamldoc.js';
 import { indent_codeblock } from 'anthelpers';
 
 Devvit.configure({ redditAPI: true, });
+
+// Devvit.addSettings([
+//   {
+//     type: 'boolean',
+//     name: 'daily-modmail-enabled',
+//     label: 'Enable daily modmail notification',
+//     defaultValue: false,
+//   },
+// ]);
 
 Devvit.addMenuItem({
   location: 'subreddit',
@@ -16,7 +25,7 @@ Devvit.addMenuItem({
     try {
       const wikiPage = await reddit.getWikiPage(subredditName, wikipageName),
         { content } = wikiPage;
-      parseAllDocuments(content);
+      if (parseAllDocuments(content).some(m => m.errors.length > 0)) throw new RangeError('an docucment has errors');
     } catch (error) {
       context.ui.showToast(`something went wrong. perhaps try creating the automoderator page? if you have nothing to add then just add ---`);
       return;
@@ -33,7 +42,7 @@ const createAutonmodPostRule = Devvit.createForm(
         type: 'string',
         name: 'ruleTitle',
         label: '# rule title:',
-        helpText: 'does not corrosponds to anything in automoderator code',
+        helpText: 'does not corrosponds to anything in automoderator code, but can be used to identify rules with me',
       },
       {
         type: 'string',
@@ -122,7 +131,7 @@ const createAutonmodPostRule = Devvit.createForm(
     let ruleTitle: string = 'rule-title: ', ruleTitleOnly;
     if ((event.values.ruleTitle ?? '').length > 0) {
       ruleTitle += ruleTitleOnly = String(event.values.ruleTitle);
-    } else ruleTitle += ruleTitleOnly = 'untitled Rule';
+    } else ruleTitle += ruleTitleOnly = `untitled Rule ${Date.now().toString(32)}`;
     ruleTitle = `${ruleTitle}\ncreated-At: ${Date()}\ngenerated-for: u/${currentUser}`;
     ruleTitle += `\ngenerated-by: developers.reddit.com/apps/auto-advancement`;
     newDoc.setDocumentComment(ruleTitle);
@@ -134,16 +143,45 @@ const createAutonmodPostRule = Devvit.createForm(
     });
     context.ui.showToast(`Done!`);
 
-    const subredditId = (await context.reddit.getCurrentSubreddit()).id,
-      subject = `u/${currentUser} added "${ruleTitleOnly}" in the automod config`,
-      bodyMarkdown = subject + ' by u/auto-advancement\n\n' + indent_codeblock(content);
-    await context.reddit.modMail.createModNotification({
-      subject, bodyMarkdown, subredditId,
-    });
+    // const subredditId = (await context.reddit.getCurrentSubreddit()).id,
+    //   subject = `u/${currentUser} added "${ruleTitleOnly}" in the automod config`,
+    //   bodyMarkdown = subject + ' by u/auto-advancement\n\n' + indent_codeblock(newDoc.toString());
+    // await context.reddit.modMail.createModNotification({
+    //   subject, bodyMarkdown, subredditId,
+    // });
   }
 );
 
 /// ---
+
+Devvit.addMenuItem({
+  location: 'subreddit',
+  label: 'reformat the automoderator config',
+  forUserType: 'moderator',
+  async onPress(_event, context: Devvit.Context) {
+    const wikipageName = 'config/automoderator', { reddit } = context,
+      subredditName = await context.reddit.getCurrentSubredditName();
+    let docs: YamlEditor;
+    try {
+      const wikiPage = await reddit.getWikiPage(subredditName, wikipageName);
+      docs = YamlEditor.parseAll(wikiPage.content);
+    } catch (error) {
+      context.ui.showToast(`something went wrong. perhaps try creating the automoderator page? if you have nothing to add then just add ---`);
+      return;
+    }
+    {
+      const currentUser = await reddit.getCurrentUsername();
+      const content = docs.toString();
+      await reddit.updateWikiPage({
+        subredditName, page: wikipageName, content,
+        reason: `action_reason: u/${currentUser} asked me to reformat the automoderator config`,
+      });
+      context.ui.showToast(`Done!`);
+    }
+  },
+});
+
+///---
 
 Devvit.addMenuItem({
   location: 'subreddit',
@@ -155,10 +193,10 @@ Devvit.addMenuItem({
     try {
       const wikiPage = await reddit.getWikiPage(subredditName, wikipageName),
         { content } = wikiPage;
-      parseAllDocuments(content);
+      if (parseAllDocuments(content).some(m => m.errors.length > 0)) throw new RangeError('an docucment has errors');
     } catch (error) {
       context.ui.showToast(`something went wrong. perhaps try creating the automoderator page? if you have nothing to add then just add ---`);
-      return;//throw error;
+      return;
     }
     //createAutonmodRule
     context.ui.showForm(createAutonmodCommentRule);
@@ -172,13 +210,7 @@ const createAutonmodCommentRule = Devvit.createForm(
         type: 'string',
         name: 'ruleTitle',
         label: '# rule title:',
-        helpText: 'does not corrosponds to anything in automoderator code',
-      },
-      {
-        type: 'string',
-        name: 'title',
-        label: 'title (regex):',
-        helpText: 'corrosponds to `title (regex):` in automoderator code',
+        helpText: 'does not corrosponds to anything in automoderator code, but can be used to identify rules with me',
       },
       {
         type: 'string',
@@ -244,9 +276,6 @@ const createAutonmodCommentRule = Devvit.createForm(
     const docs = YamlEditor.parseAll(wikiPage.content);
     const newDoc = docs.appendDoc(null);
     newDoc.setKey('type', 'comment', YAML_NO_QUOTE);
-    if ((event.values.title ?? '').length > 0) {
-      newDoc.setKey('title (regex)', event.values.title, YAML_QUOTE_SINGLE);
-    }
     if ((event.values.body ?? '').length > 0) {
       newDoc.setKey('body (regex)', event.values.body, YAML_QUOTE_SINGLE);
     }
@@ -285,7 +314,7 @@ const createAutonmodCommentRule = Devvit.createForm(
     let ruleTitle: string = 'rule-title: ', ruleTitleOnly;
     if ((event.values.ruleTitle ?? '').length > 0) {
       ruleTitle += ruleTitleOnly = String(event.values.ruleTitle);
-    } else ruleTitle += ruleTitleOnly = 'untitled Rule';
+    } else ruleTitle += ruleTitleOnly = `untitled Rule ${Date.now().toString(32)}`;
     ruleTitle = `${ruleTitle}\ncreated-At: ${Date()}\ngenerated-for: u/${currentUser}`;
     ruleTitle += `\ngenerated-by: developers.reddit.com/apps/auto-advancement`;
     newDoc.setDocumentComment(ruleTitle);
@@ -297,13 +326,104 @@ const createAutonmodCommentRule = Devvit.createForm(
     });
     context.ui.showToast(`Done!`);
 
-    const subredditId = (await context.reddit.getCurrentSubreddit()).id,
-      subject = `u/${currentUser} added "${ruleTitleOnly}" in the automod config`,
-      bodyMarkdown = subject + ' by u/auto-advancement\n\n' + indent_codeblock(content);
-    await context.reddit.modMail.createModNotification({
-      subject, bodyMarkdown, subredditId,
-    });
+    // const subredditId = (await context.reddit.getCurrentSubreddit()).id,
+    //   subject = `u/${currentUser} added "${ruleTitleOnly}" in the automod config`,
+    //   bodyMarkdown = subject + ' by u/auto-advancement\n\n' + indent_codeblock(newDoc.toString());
+    // await context.reddit.modMail.createModNotification({
+    //   subject, bodyMarkdown, subredditId,
+    // });
   }
 );
 
+/// ---
+
+Devvit.addMenuItem({
+  location: 'subreddit',
+  label: 'delete rules with title',
+  forUserType: 'moderator',
+  async onPress(_event, context: Devvit.Context) {
+    const wikipageName = 'config/automoderator', { reddit } = context,
+      subredditName = await context.reddit.getCurrentSubredditName();
+    try {
+      const wikiPage = await reddit.getWikiPage(subredditName, wikipageName);
+      if (parseAllDocuments(wikiPage.content).some(m => m.errors.length > 0)) throw new RangeError('an docucment has errors');
+    } catch (error) {
+      context.ui.showToast(`something went wrong. perhaps try creating the automoderator page? if you have nothing to add then just add ---`);
+      return;
+    }
+    //createAutonmodRule
+    context.ui.showForm(deleteAutonmodRule);
+  },
+});
+
+const deleteAutonmodRule = Devvit.createForm(
+  {
+    fields: [
+      {
+        type: 'string',
+        name: 'ruleTitle',
+        label: '# rule title:',
+        helpText: 'rules i added have a rule title property in the comment above it. please enter that'
+          + ' title. untitled rules (most of the ones not created with me) cannot be deleted this way',
+      },
+    ], title: 'Automoderator Rule Settings',
+    description: 'Your\'e about to delete all rules with this title',
+    acceptLabel: 'Delete',
+  },
+  async function (event, context: Devvit.Context) {
+    const wikipageName = 'config/automoderator', { reddit } = context,
+      subredditName = await context.reddit.getCurrentSubredditName(),
+      currentUser = await context.reddit.getCurrentUsername();
+    if (currentUser === undefined) return context.ui.showToast(`there is no currentUser`);
+    const wikiPage = await reddit.getWikiPage(subredditName, wikipageName); let deleted = 0;
+    const docs = YamlEditor.parseAll(wikiPage.content), array: SingleDocEditor[] = [];
+    for (const element of (docs.getAllDocuments())) {
+      const documentComment = element.getDocumentComment();
+      if (documentComment === null) {
+        array.push(element);
+        continue;
+      }
+      const json = yamlToJson(documentComment);
+      if (json === null) {
+        array.push(element);
+        continue;
+      }
+      const parsed = JSON.parse(json);
+      if (parsed['rule-title'] === event.values.ruleTitle) {
+        deleted++;
+      } else {
+        array.push(element);
+      }
+    }
+
+    const content = YamlEditor.fromSingleDocs(array).toString();
+    await reddit.updateWikiPage({
+      subredditName, page: wikipageName, content,
+      reason: `action_reason: u/${currentUser} added the rule "${event.values.ruleTitle}"`,
+    });
+    context.ui.showToast(`Done! i deleted ${deleted} rule${deleted === 1 ? '' : 's'}`);
+  }
+);
+
+///---
+
+// Devvit.addMenuItem({
+//   label: 'pasteAutomoderator to wiki',
+//   description: 'paste the automoderator config to a regular wikipage',
+//   location: 'subreddit',
+//   forUserType: 'moderator',
+//   async onPress(_event, context) {
+//     const subredditName = context.subredditName, { reddit } = context,
+//       currentUser = await context.reddit.getCurrentUsername(), page = 'automated-automoderator';
+//     if (subredditName === undefined) return;
+//     let reason = `u/${currentUser} wanted me to paste the automoderator config to a regular wikipage`,
+//       { content } = await reddit.getWikiPage(subredditName, 'config/automoderator');
+//     content = reason + '\n\n' + indent_codeblock(content);
+//     reason += 'action_reason: ';
+//     await reddit.updateWikiPage({ subredditName, page, content, reason });
+//     context.ui.showToast(`Done!`);
+//   },
+// });
+
 export default Devvit;
+

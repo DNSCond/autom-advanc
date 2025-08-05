@@ -1,5 +1,5 @@
-import { parseDocument, parseAllDocuments, Document, YAMLMap, Pair, Scalar, isMap, isScalar } from 'yaml';
-import { normalize_newlines } from 'anthelpers';
+import { parseDocument, parseAllDocuments, Document, YAMLMap, Pair, Scalar, isMap, isScalar, parse } from 'yaml';
+import { jsonEncode, normalize_newlines } from 'anthelpers';
 
 export type YamlStyle =
   | 'BLOCK_LITERAL'    // |
@@ -20,6 +20,7 @@ export class YamlEditor {
   private docs: Document.Parsed[];
 
   constructor(docs: Document.Parsed[]) {
+    if (docs.some(m => m.errors.length > 0)) throw new RangeError('an docucment has errors');
     this.docs = docs;
   }
 
@@ -31,6 +32,11 @@ export class YamlEditor {
   /** Parse multiple documents */
   static parseAll(yamlString: string): YamlEditor {
     return new YamlEditor(parseAllDocuments(yamlString));
+  }
+
+
+  static fromSingleDocs(singleDocs: SingleDocEditor[]): YamlEditor {
+    return new YamlEditor(singleDocs.map(m => m.document));
   }
 
   /** Get editor for specific document index */
@@ -67,9 +73,14 @@ export class YamlEditor {
 
   /** Convert back to YAML string */
   toString(): string {
-    return this.docs.map(doc => (new SingleDocEditor(doc)).toString()).join('---\n');
+    return this.docs.map(doc => (new SingleDocEditor(doc)).toString().trim()).filter(m => m.replace(/^---/, '')).join('\n');
   }
 }
+
+// function logAsJSONString(something: any) {
+//   console.log(jsonEncode(something));
+//   return (something);
+// }//.map(logAsJSONString)
 
 /** Handles operations on a single document */
 export class SingleDocEditor {
@@ -136,9 +147,28 @@ export class SingleDocEditor {
     this.doc.commentBefore = !/^\s*$/.test(cleanedComment) ? cleanedComment : null;
   }
 
+  getDocumentComment(): string | null {
+    let str: string | null | undefined = this.doc.commentBefore;
+    if (str === null) str = this.doc.contents?.commentBefore;
+    return str?.replace(/^\s+/gm, '') ?? null;
+  }
 
   toString(): string {
     const yamlString = this.doc.toString();
-    return yamlString.replace(/^([a-z_]+):\s+\|-?.*/gm, (_, match1) => match1 + ': |');
+    return yamlString;//.replace(/^([a-z_]+):\s+\|-?.*/gm, (_, match1) => match1 + ': |');
+  }
+
+  get document() {
+    return this.doc;
+  }
+}
+
+export function yamlToJson(yamlString: string): string | null {
+  try {
+    const parsed = parse(yamlString);
+    return JSON.stringify(parsed);
+  } catch (e) {
+    console.error('Error parsing YAML:', e);
+    return null;
   }
 }
