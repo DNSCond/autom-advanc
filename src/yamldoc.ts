@@ -73,7 +73,9 @@ export class YamlEditor {
 
   /** Convert back to YAML string */
   toString(): string {
-    return this.docs.map(doc => (new SingleDocEditor(doc)).toString().trim()).filter(m => m.replace(/^---/, '')).join('\n');
+    const step1 = this.docs.map(doc => (new SingleDocEditor(doc)).toString().trim()).filter(m => m.replace(/^---/, ''));
+    let step = normalize_newlines(step1.join('\n---\n'));
+    return step.replace(/\n---\n---\n/g, '\n---\n');
   }
 }
 

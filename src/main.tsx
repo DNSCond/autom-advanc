@@ -2,7 +2,6 @@
 import { Devvit } from '@devvit/public-api';
 import { parseAllDocuments } from 'yaml';
 import { YAML_NO_QUOTE, YAML_QUOTE_SINGLE, YamlEditor, YAML_BLOCK_LITERAL, yamlToJson, SingleDocEditor } from './yamldoc.js';
-import { indent_codeblock } from 'anthelpers';
 
 Devvit.configure({ redditAPI: true, });
 
@@ -285,7 +284,7 @@ const createAutonmodCommentRule = Devvit.createForm(
     if ((event.values.is_top_level ?? []).length > 0) {
       const selection = event.values.is_top_level[0]!;
       if (selection === 'true' || selection === 'false') {
-        newDoc.setKey('is_top_level', selection, YAML_BLOCK_LITERAL);
+        newDoc.setKey('is_top_level', selection, YAML_NO_QUOTE);
       }
     }
 

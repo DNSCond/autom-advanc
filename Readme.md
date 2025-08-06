@@ -29,6 +29,11 @@ the `rule-title` is used for the delete command. do not title rules the same as 
 
 ## changelog
 
+### 0.0.5
+
+- fixed is_top_level, i think
+- changed some behavior on the `---`
+
 ### 0.0.4
 
 - started the changelog at 0.0.4
