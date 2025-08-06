@@ -2,6 +2,7 @@
 import { Devvit } from '@devvit/public-api';
 import { parseAllDocuments } from 'yaml';
 import { YAML_NO_QUOTE, YAML_QUOTE_SINGLE, YamlEditor, YAML_BLOCK_LITERAL, yamlToJson, SingleDocEditor } from './yamldoc.js';
+import { indent_codeblock } from 'anthelpers';
 
 Devvit.configure({ redditAPI: true, });
 
@@ -140,7 +141,7 @@ const createAutonmodPostRule = Devvit.createForm(
       subredditName, page: wikipageName, content,
       reason: `action_reason: u/${currentUser} added the rule "${ruleTitleOnly}"`,
     });
-    context.ui.showToast(`Done!`);
+    context.ui.showToast(`Done! i created a type: submission rule`);
 
     // const subredditId = (await context.reddit.getCurrentSubreddit()).id,
     //   subject = `u/${currentUser} added "${ruleTitleOnly}" in the automod config`,
@@ -244,7 +245,7 @@ const createAutonmodCommentRule = Devvit.createForm(
         options: [
           { label: 'match both top level and non top level', value: 'both' },
           { label: 'match top level comments only', value: 'true' },
-          { label: 'match non top level only', value: 'flase' },
+          { label: 'match non top level only', value: 'false' },
         ],
         defaultValue: ['both'],
         multiSelect: false,
@@ -284,7 +285,7 @@ const createAutonmodCommentRule = Devvit.createForm(
     if ((event.values.is_top_level ?? []).length > 0) {
       const selection = event.values.is_top_level[0]!;
       if (selection === 'true' || selection === 'false') {
-        newDoc.setKey('is_top_level', selection, YAML_NO_QUOTE);
+        newDoc.setKey('is_top_level', selection === 'true', YAML_NO_QUOTE);
       }
     }
 
@@ -323,14 +324,12 @@ const createAutonmodCommentRule = Devvit.createForm(
       subredditName, page: wikipageName, content,
       reason: `action_reason: u/${currentUser} added the rule "${ruleTitleOnly}"`,
     });
-    context.ui.showToast(`Done!`);
+    context.ui.showToast(`Done! i created a type: comment rule`);
 
     // const subredditId = (await context.reddit.getCurrentSubreddit()).id,
     //   subject = `u/${currentUser} added "${ruleTitleOnly}" in the automod config`,
-    //   bodyMarkdown = subject + ' by u/auto-advancement\n\n' + indent_codeblock(newDoc.toString());
-    // await context.reddit.modMail.createModNotification({
-    //   subject, bodyMarkdown, subredditId,
-    // });
+    //   bodyMarkdown = subject + ' by u/auto-advancement\n\n' + indent_codeblock(content.toString()).replace(/^    ---$/g, '---');
+    // await context.reddit.modMail.createModNotification({ subject, bodyMarkdown, subredditId, });
   }
 );
 
