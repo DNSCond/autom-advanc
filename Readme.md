@@ -32,6 +32,7 @@ the `rule-title` is used for the delete command. do not title rules the same as 
 ### 0.0.6
 
 - fixed is_top_level, actually
+- toast will say what type of rule was just created
 
 ### 0.0.5
 
